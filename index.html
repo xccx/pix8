@@ -175,9 +175,12 @@ function createThumb(item) {
   img.onerror = () => { img.style.display = 'none'; div.textContent = '?'; };
   div.appendChild(img);
 
-  // drag events (up/down to promote/demote)
+  // drag events (up/down flick OR drop-on-thumb to reorder)
   div.addEventListener('dragstart', onDragStart);
   div.addEventListener('dragend', onDragEnd);
+  div.addEventListener('dragover', onThumbDragOver);
+  div.addEventListener('dragleave', onThumbDragLeave);
+  div.addEventListener('drop', onThumbDrop);
 
   return div;
 }
@@ -235,18 +238,22 @@ async function addImage(src) {
 }
 
 // --- Drag & Drop ---
-// Original PIX8 UX: drag DOWN = demote (move later), drag UP = promote (move earlier)
-// Threshold: 0.5 * thumb height for one position shift
+// Two modes:
+// 1. Up/down flick: drag UP = promote, drag DOWN = demote (threshold-based)
+// 2. Drop on thumb: precise positioning (insert before target)
 
 let draggedEl = null;
 let dragStartY = 0;
 let dragStartIdx = 0;
+let dropHandled = false;
 const THUMB_HEIGHT = 90;
+const FLICK_THRESHOLD = THUMB_HEIGHT * 0.4; // min Y delta for flick mode
 
 function onDragStart(e) {
   draggedEl = e.target.closest('.thumb');
   draggedEl.classList.add('dragging');
   dragStartY = e.clientY;
+  dropHandled = false;
   const thumbs = [...carousel.querySelectorAll('.thumb')];
   dragStartIdx = thumbs.indexOf(draggedEl);
   e.dataTransfer.effectAllowed = 'move';
@@ -257,31 +264,65 @@ function onDragStart(e) {
 function onDragEnd(e) {
   if (!draggedEl) return;
 
-  const deltaY = e.clientY - dragStartY;
-  const shift = Math.round(deltaY / (THUMB_HEIGHT * 0.5));
+  // if drop already handled (on another thumb), skip flick logic
+  if (!dropHandled) {
+    const deltaY = e.clientY - dragStartY;
 
-  if (shift !== 0) {
-    const thumbs = [...carousel.querySelectorAll('.thumb')];
-    const currentIdx = thumbs.indexOf(draggedEl);
-    let newIdx = currentIdx + shift;
-    newIdx = Math.max(0, Math.min(thumbs.length - 1, newIdx));
+    // only do flick if Y delta exceeds threshold
+    if (Math.abs(deltaY) >= FLICK_THRESHOLD) {
+      const shift = Math.round(deltaY / (THUMB_HEIGHT * 0.5));
+      if (shift !== 0) {
+        const thumbs = [...carousel.querySelectorAll('.thumb')];
+        const currentIdx = thumbs.indexOf(draggedEl);
+        let newIdx = currentIdx + shift;
+        newIdx = Math.max(0, Math.min(thumbs.length - 1, newIdx));
 
-    if (newIdx !== currentIdx) {
-      // remove and reinsert at new position
-      draggedEl.remove();
-      const remaining = [...carousel.querySelectorAll('.thumb')];
-      if (newIdx >= remaining.length) {
-        carousel.appendChild(draggedEl);
-      } else {
-        remaining[newIdx].before(draggedEl);
+        if (newIdx !== currentIdx) {
+          draggedEl.remove();
+          const remaining = [...carousel.querySelectorAll('.thumb')];
+          if (newIdx >= remaining.length) {
+            carousel.appendChild(draggedEl);
+          } else {
+            remaining[newIdx].before(draggedEl);
+          }
+          saveCurrentView();
+        }
       }
-      saveCurrentView();
     }
   }
 
   draggedEl.classList.remove('dragging');
+  document.querySelectorAll('.thumb.dragover').forEach(t => t.classList.remove('dragover'));
   draggedEl = null;
   trash.classList.remove('active', 'dragover');
+}
+
+// thumb drop (for precise positioning)
+function onThumbDragOver(e) {
+  if (!draggedEl) return;
+  const thumb = e.target.closest('.thumb');
+  if (thumb && thumb !== draggedEl) {
+    e.preventDefault();
+    thumb.classList.add('dragover');
+  }
+}
+
+function onThumbDragLeave(e) {
+  const thumb = e.target.closest('.thumb');
+  if (thumb) thumb.classList.remove('dragover');
+}
+
+function onThumbDrop(e) {
+  const target = e.target.closest('.thumb');
+  if (!target || !draggedEl || target === draggedEl) return;
+  e.preventDefault();
+
+  target.classList.remove('dragover');
+
+  // insert before target
+  target.before(draggedEl);
+  dropHandled = true;
+  saveCurrentView();
 }
 
 // trash drop zone
