@@ -9,18 +9,37 @@ body { background: #111; color: #888; font: 14px monospace; }
 
 #bar {
   position: fixed; top: 0; left: 0; right: 0;
-  background: #1a1a1a; border-bottom: 1px solid #333;
-  padding: 8px; z-index: 9999;
+  background: #000; z-index: 9999;
+  display: flex; align-items: center;
 }
+
+#hamburger {
+  font-size: 24px; padding: 4px 10px;
+  cursor: pointer; color: #666;
+}
+#hamburger:hover { color: #aaa; }
 
 #tag-input {
-  background: #000; color: #fff; border: 1px solid #444;
-  font: 14px monospace; padding: 4px 8px; width: 200px;
+  flex: 1;
+  background: #000; color: #fff; border: none;
+  font: 16px monospace; padding: 8px 12px;
 }
-#tag-input:focus { outline: none; border-color: #666; }
+#tag-input:focus { outline: none; }
+
+#tag-menu {
+  display: none; position: fixed;
+  top: 36px; left: 0;
+  background: #111; border: 1px solid #333;
+  min-width: 150px; z-index: 10000;
+}
+#tag-menu.open { display: block; }
+#tag-menu .tag-item {
+  padding: 8px 12px; cursor: pointer; color: #888;
+}
+#tag-menu .tag-item:hover { background: #222; color: #fff; }
 
 #carousel {
-  margin-top: 50px; padding: 10px;
+  margin-top: 34px; padding: 8px;
   display: flex; flex-wrap: wrap; gap: 8px;
   min-height: 200px;
   border: 2px dashed transparent;
@@ -68,27 +87,21 @@ body { background: #111; color: #888; font: 14px monospace; }
 #status .tag-link { color: #686; cursor: pointer; }
 #status .tag-link:hover { color: #8a8; }
 
-#add-url {
-  margin-left: 10px;
-  background: #000; color: #666; border: 1px solid #333;
-  font: 12px monospace; padding: 2px 6px; width: 300px;
-}
-#add-url::placeholder { color: #444; }
-
 #trash {
-  margin-left: 20px; padding: 4px 12px;
+  position: fixed; top: 50px; right: 10px;
+  padding: 8px 16px;
   background: #200; color: #633; border: 1px dashed #633;
-  font-size: 11px; display: none;
+  font-size: 12px; display: none; z-index: 9998;
 }
-#trash.active { display: inline; }
+#trash.active { display: block; }
 #trash.dragover { background: #400; color: #f66; border-color: #f66; }
 
 /* config popup */
 #cfg-btn {
-  float: right; cursor: pointer; color: #555;
-  padding: 4px 8px; border: 1px solid #333;
+  cursor: pointer; color: #555;
+  font-size: 32px; padding: 0 8px;
 }
-#cfg-btn:hover { color: #888; border-color: #555; }
+#cfg-btn:hover { color: #888; }
 
 #cfg-popup {
   display: none; position: fixed; top: 50px; right: 10px;
@@ -120,16 +133,38 @@ body { background: #111; color: #888; font: 14px monospace; }
 #carousel.nowrap .thumb {
   flex-shrink: 0;
 }
+
+/* MM metadata field - floats directly under thumbs */
+#carousel-wrap {
+  position: relative;
+}
+#mm-field {
+  display: none;
+  position: fixed;
+  left: 8px;
+  top: 132px;
+  background: rgba(0,0,0,0.7);
+  font-family: monospace;
+  white-space: pre;
+  color: silver;
+  caret-color: #fff;
+  outline: none;
+  padding: 2px 4px;
+}
+#mm-field.active {
+  display: block;
+}
 </style>
 </head>
 <body>
 
 <div id="bar">
-  <span id="cfg-btn">CFG</span>
+  <span id="hamburger">☰</span>
   <input id="tag-input" placeholder="tag" autofocus>
-  <input id="add-url" placeholder="paste image url, enter to add">
-  <span id="trash">DROP TO DELETE</span>
+  <span id="cfg-btn">⚙</span>
 </div>
+<div id="tag-menu"></div>
+<div id="trash">DROP TO DELETE</div>
 
 <div id="cfg-popup">
   <h3>ONFF</h3>
@@ -149,9 +184,16 @@ body { background: #111; color: #888; font: 14px monospace; }
     <span class="onff-name">SQUARE</span>
     <span class="onff-toggle on" data-key="SQUARE">ON</span>
   </div>
+  <div class="onff">
+    <span class="onff-name">MMTEXT</span>
+    <span class="onff-toggle off" data-key="MMTEXT">OFF</span>
+  </div>
 </div>
 
-<div id="carousel"></div>
+<div id="carousel-wrap">
+  <div id="carousel"></div>
+  <div id="mm-field" contenteditable="true"></div>
+</div>
 
 <div id="lightbox"><img src="" alt=""></div>
 
@@ -161,7 +203,7 @@ body { background: #111; color: #888; font: 14px monospace; }
 // PIX8 v1 standalone — tag + sort + indexeddb
 
 // --- ONFF Config ---
-const DEFAULTS = { WRAP: true, FLICK: true, TRASH: true, SQUARE: true };
+const DEFAULTS = { WRAP: true, FLICK: true, TRASH: true, SQUARE: true, MMTEXT: false };
 let CFG = { ...DEFAULTS };
 
 function loadConfig() {
@@ -180,6 +222,9 @@ function applyConfig() {
   document.getElementById('carousel').classList.toggle('nowrap', !CFG.WRAP);
   // SQUARE
   document.getElementById('carousel').classList.toggle('square', CFG.SQUARE);
+  // MM field: controlled by MMTEXT toggle
+  document.getElementById('mm-field').classList.toggle('active', CFG.MMTEXT);
+  if (CFG.MMTEXT) updateMMField();
 
   // update toggle buttons
   document.querySelectorAll('.onff-toggle').forEach(btn => {
@@ -189,6 +234,33 @@ function applyConfig() {
     btn.classList.toggle('off', !isOn);
     btn.textContent = isOn ? 'ON' : 'OFF';
   });
+}
+
+function updateMMField() {
+  const thumbs = document.querySelectorAll('.thumb');
+  if (!thumbs.length) {
+    mmField.textContent = '';
+    return;
+  }
+  // slot = thumb + gap, ~10 chars per slot
+  const thumbWidth = CFG.SQUARE ? 90 : 120;
+  const gapWidth = 8;
+  const cellWidth = thumbWidth + gapWidth;
+  const charsPerSlot = 10;
+  const fontSize = cellWidth / charsPerSlot;
+  mmField.style.fontSize = fontSize + 'px';
+  mmField.style.paddingLeft = '0';
+
+  // fill with spaces, no separators
+  const slots = ' '.repeat(charsPerSlot * thumbs.length);
+  if (mmField.textContent.trim() === '') {
+    mmField.textContent = slots;
+  }
+
+  // focus and put cursor at start for visible blinking caret
+  mmField.focus();
+  const sel = window.getSelection();
+  sel.collapse(mmField.firstChild || mmField, 0);
 }
 
 // config popup
@@ -296,11 +368,13 @@ let currentView = null; // { path, items: [id, ...] }
 const $ = id => document.getElementById(id);
 const carousel = $('carousel');
 const tagInput = $('tag-input');
-const addUrlInput = $('add-url');
 const trash = $('trash');
 const status = $('status');
 const lightbox = $('lightbox');
 const lightboxImg = lightbox.querySelector('img');
+const mmField = $('mm-field');
+const hamburger = $('hamburger');
+const tagMenu = $('tag-menu');
 
 function log(msg) { status.textContent = msg; console.log(msg); }
 
@@ -351,6 +425,12 @@ async function loadTag(tag) {
   if (!tag) return;
   currentTag = tag;
   tagInput.value = tag;
+  localStorage.setItem('pix8_lastTag', tag);
+  // update LIFO history
+  let history = JSON.parse(localStorage.getItem('pix8_tagHistory') || '[]');
+  history = history.filter(t => t !== tag);
+  history.unshift(tag);
+  localStorage.setItem('pix8_tagHistory', JSON.stringify(history.slice(0, 50)));
 
   let view = await getView(tag);
   let isNew = false;
@@ -371,6 +451,7 @@ async function loadTag(tag) {
 
   log(`loaded: ${tag} (${view.items.length} items)`);
   if (isNew) setTimeout(showTags, 100);
+  if (CFG.MMTEXT) updateMMField();
 }
 
 async function saveCurrentView() {
@@ -380,9 +461,10 @@ async function saveCurrentView() {
   currentView.items = ids;
   await putView(currentView);
   log(`saved: ${currentTag} (${ids.length} items)`);
+  if (CFG.MMTEXT) updateMMField();
 }
 
-async function addImage(src) {
+async function addImage(src, beforeEl = null) {
   if (!currentView) {
     log('no tag loaded');
     return;
@@ -392,11 +474,23 @@ async function addImage(src) {
   const item = { id, src };
   await putItem(item);
 
-  currentView.items.push(id);
-  await putView(currentView);
+  const thumb = createThumb(item);
 
-  carousel.appendChild(createThumb(item));
+  if (beforeEl) {
+    // insert at specific position
+    const thumbs = [...carousel.querySelectorAll('.thumb')];
+    const idx = thumbs.indexOf(beforeEl);
+    currentView.items.splice(idx, 0, id);
+    beforeEl.before(thumb);
+  } else {
+    // append to end
+    currentView.items.push(id);
+    carousel.appendChild(thumb);
+  }
+
+  await putView(currentView);
   log(`added: ${id}`);
+  if (CFG.MMTEXT) updateMMField();
 }
 
 // --- Drag & Drop ---
@@ -583,25 +677,29 @@ function onPointerUp(e) {
     ptrTarget.before(ptrEl);
     reordered = true;
   }
-  // flick: use Y distance
+  // flick: logarithmic jumps (halve/double position for fast navigation)
   else if (ptrMode === 'sort' && CFG.FLICK) {
-    const shift = Math.round(dy / (THUMB_HEIGHT * 0.5));
-    if (shift !== 0) {
-      const thumbs = [...carousel.querySelectorAll('.thumb')];
-      const currentIdx = thumbs.indexOf(ptrEl);
-      let newIdx = currentIdx + shift;
-      newIdx = Math.max(0, Math.min(thumbs.length - 1, newIdx));
+    const thumbs = [...carousel.querySelectorAll('.thumb')];
+    const currentIdx = thumbs.indexOf(ptrEl);
+    let newIdx = currentIdx;
 
-      if (newIdx !== currentIdx) {
-        ptrEl.remove();
-        const remaining = [...carousel.querySelectorAll('.thumb')];
-        if (newIdx >= remaining.length) {
-          carousel.appendChild(ptrEl);
-        } else {
-          remaining[newIdx].before(ptrEl);
-        }
-        reordered = true;
+    if (dy < -20) {
+      // flick UP = promote: halve position (58→29→14→7→3→1→0)
+      newIdx = Math.floor(currentIdx / 2);
+    } else if (dy > 20) {
+      // flick DOWN = demote: double position (0→1→2→4→8→16→32...)
+      newIdx = currentIdx === 0 ? 1 : Math.min(currentIdx * 2, thumbs.length - 1);
+    }
+
+    if (newIdx !== currentIdx) {
+      ptrEl.remove();
+      const remaining = [...carousel.querySelectorAll('.thumb')];
+      if (newIdx >= remaining.length) {
+        carousel.appendChild(ptrEl);
+      } else {
+        remaining[newIdx].before(ptrEl);
       }
+      reordered = true;
     }
   }
 
@@ -669,24 +767,27 @@ function onTouchEnd(e) {
 
   if (touchMode === 'sort' && CFG.FLICK) {
     const dy = e.changedTouches[0].clientY - touchStartY;
-    const shift = Math.round(dy / (THUMB_HEIGHT * 0.5));
+    const thumbs = [...carousel.querySelectorAll('.thumb')];
+    const currentIdx = thumbs.indexOf(touchEl);
+    let newIdx = currentIdx;
 
-    if (shift !== 0) {
-      const thumbs = [...carousel.querySelectorAll('.thumb')];
-      const currentIdx = thumbs.indexOf(touchEl);
-      let newIdx = currentIdx + shift;
-      newIdx = Math.max(0, Math.min(thumbs.length - 1, newIdx));
+    if (dy < -20) {
+      // flick UP = promote: halve position
+      newIdx = Math.floor(currentIdx / 2);
+    } else if (dy > 20) {
+      // flick DOWN = demote: double position
+      newIdx = currentIdx === 0 ? 1 : Math.min(currentIdx * 2, thumbs.length - 1);
+    }
 
-      if (newIdx !== currentIdx) {
-        touchEl.remove();
-        const remaining = [...carousel.querySelectorAll('.thumb')];
-        if (newIdx >= remaining.length) {
-          carousel.appendChild(touchEl);
-        } else {
-          remaining[newIdx].before(touchEl);
-        }
-        saveCurrentView();
+    if (newIdx !== currentIdx) {
+      touchEl.remove();
+      const remaining = [...carousel.querySelectorAll('.thumb')];
+      if (newIdx >= remaining.length) {
+        carousel.appendChild(touchEl);
+      } else {
+        remaining[newIdx].before(touchEl);
       }
+      saveCurrentView();
     }
   }
 
@@ -728,10 +829,13 @@ carousel.addEventListener('drop', (e) => {
   if (!files.length) return;
   e.preventDefault();
 
+  // find thumb under cursor for insert position
+  const targetThumb = e.target.closest('.thumb');
+
   for (const file of files) {
     if (!file.type.startsWith('image/')) continue;
     const reader = new FileReader();
-    reader.onload = () => addImage(reader.result);
+    reader.onload = () => addImage(reader.result, targetThumb);
     reader.readAsDataURL(file);
   }
 });
@@ -755,20 +859,18 @@ trash.addEventListener('drop', (e) => {
 // Might need: native overflow-x scroll, or drag on empty carousel area,
 // or trackpad gesture detection. Parking for now.
 
+// MM field scroll sync
+carousel.addEventListener('scroll', () => {
+  if (CFG.MMTEXT) mmField.scrollLeft = carousel.scrollLeft;
+});
+mmField.addEventListener('scroll', () => {
+  if (CFG.MMTEXT) carousel.scrollLeft = mmField.scrollLeft;
+});
+
 tagInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     const tag = tagInput.value.trim();
     if (tag) loadTag(tag);
-  }
-});
-
-addUrlInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') {
-    const url = addUrlInput.value.trim();
-    if (url) {
-      addImage(url);
-      addUrlInput.value = '';
-    }
   }
 });
 
@@ -826,10 +928,50 @@ status.addEventListener('click', (e) => {
   }
 });
 
+// hamburger menu - LIFO tag list
+hamburger.addEventListener('click', async () => {
+  const views = await getAllViews();
+  if (!views.length) {
+    tagMenu.innerHTML = '<div class="tag-item" style="color:#555">no tags</div>';
+  } else {
+    // sort by most recently accessed (using localStorage history)
+    const history = JSON.parse(localStorage.getItem('pix8_tagHistory') || '[]');
+    const sorted = [...views].sort((a, b) => {
+      const ai = history.indexOf(a.path);
+      const bi = history.indexOf(b.path);
+      if (ai === -1 && bi === -1) return 0;
+      if (ai === -1) return 1;
+      if (bi === -1) return -1;
+      return ai - bi;
+    });
+    tagMenu.innerHTML = sorted.map(v =>
+      `<div class="tag-item" data-tag="${v.path}">${v.path}</div>`
+    ).join('');
+  }
+  tagMenu.classList.toggle('open');
+});
+
+tagMenu.addEventListener('click', (e) => {
+  const item = e.target.closest('.tag-item');
+  if (item?.dataset.tag) {
+    loadTag(item.dataset.tag);
+    tagMenu.classList.remove('open');
+  }
+});
+
+document.addEventListener('click', (e) => {
+  if (!tagMenu.contains(e.target) && e.target !== hamburger) {
+    tagMenu.classList.remove('open');
+  }
+});
+
 initDB().then(() => {
   log('db ready');
   applyConfig();
   showTags();
+  // reload last tag
+  const lastTag = localStorage.getItem('pix8_lastTag');
+  if (lastTag) loadTag(lastTag);
 });
 </script>
 
