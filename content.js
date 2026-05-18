@@ -3,9 +3,17 @@
 (function() {
   'use strict';
 
+  console.log('PIX8: content script loaded on', location.href);
+
   // don't inject into extension pages or iframes
-  if (window !== window.top) return;
-  if (location.protocol === 'chrome-extension:') return;
+  if (window !== window.top) {
+    console.log('PIX8: skipping iframe');
+    return;
+  }
+  if (location.protocol === 'chrome-extension:') {
+    console.log('PIX8: skipping extension page');
+    return;
+  }
 
   let root = null;
   let isOpen = false;
@@ -268,12 +276,17 @@
   // --- Toggle ---
 
   function toggle() {
-    if (!root) createUI();
+    console.log('PIX8: toggle() called, root exists:', !!root);
+    if (!root) {
+      createUI();
+      console.log('PIX8: UI created, root:', root);
+    }
     isOpen = !isOpen;
 
     if (isOpen) {
       root.classList.add('open');
       document.documentElement.classList.add('pix8-active');
+      console.log('PIX8: opened, html classes:', document.documentElement.className);
       // load last tag
       loadData().then(data => {
         if (data.pix8_lastTag) {
@@ -283,18 +296,24 @@
     } else {
       root.classList.remove('open');
       document.documentElement.classList.remove('pix8-active');
+      console.log('PIX8: closed');
     }
   }
 
   // --- Message handler ---
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    console.log('PIX8: received message', msg);
     if (msg.action === 'toggle') {
+      console.log('PIX8: toggling, isOpen was', isOpen);
       toggle();
+      console.log('PIX8: toggled, isOpen now', isOpen);
     } else if (msg.action === 'addImage') {
       if (!isOpen) toggle();
       addImage(msg.src);
     }
   });
+
+  console.log('PIX8: message listener registered');
 
 })();
