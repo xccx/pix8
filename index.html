@@ -23,6 +23,11 @@ body { background: #111; color: #888; font: 14px monospace; }
   margin-top: 50px; padding: 10px;
   display: flex; flex-wrap: wrap; gap: 8px;
   min-height: 200px;
+  border: 2px dashed transparent;
+}
+#carousel.drop-target {
+  border-color: #4a4;
+  background: rgba(68, 170, 68, 0.05);
 }
 
 .thumb {
@@ -286,6 +291,35 @@ trash.addEventListener('dragover', (e) => {
 });
 trash.addEventListener('dragleave', () => {
   trash.classList.remove('dragover');
+});
+
+// --- Drop files into carousel ---
+carousel.addEventListener('dragover', (e) => {
+  // only highlight if external file (not internal thumb reorder)
+  if (!draggedEl && e.dataTransfer.types.includes('Files')) {
+    e.preventDefault();
+    carousel.classList.add('drop-target');
+  }
+});
+carousel.addEventListener('dragleave', (e) => {
+  if (!carousel.contains(e.relatedTarget)) {
+    carousel.classList.remove('drop-target');
+  }
+});
+carousel.addEventListener('drop', (e) => {
+  carousel.classList.remove('drop-target');
+  if (draggedEl) return; // internal reorder, ignore
+
+  const files = e.dataTransfer.files;
+  if (!files.length) return;
+  e.preventDefault();
+
+  for (const file of files) {
+    if (!file.type.startsWith('image/')) continue;
+    const reader = new FileReader();
+    reader.onload = () => addImage(reader.result);
+    reader.readAsDataURL(file);
+  }
 });
 trash.addEventListener('drop', (e) => {
   e.preventDefault();
