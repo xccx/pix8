@@ -87,9 +87,14 @@ body { background: #111; color: #888; font: 14px monospace; }
 .onff-toggle.on { background: #141; color: #4a4; border-color: #4a4; }
 .onff-toggle.off { background: #311; color: #a44; border-color: #633; }
 
-/* WRAP off = single row scroll */
+/* WRAP off = single row scroll, fixed thumb size */
 #carousel.nowrap {
-  flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+#carousel.nowrap .thumb {
+  flex-shrink: 0;
 }
 </style>
 </head>
