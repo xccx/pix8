@@ -6,7 +6,9 @@ chrome.action.setBadgeBackgroundColor({ color: '#4a4' });
 
 // toggle PIX8 on extension icon click
 chrome.action.onClicked.addListener((tab) => {
-  chrome.tabs.sendMessage(tab.id, { action: 'toggle' });
+  chrome.tabs.sendMessage(tab.id, { action: 'toggle' }).catch(() => {
+    // content script not available on this page (chrome://, etc)
+  });
 });
 
 // context menu: add image to PIX8
@@ -27,6 +29,6 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     chrome.tabs.sendMessage(tab.id, {
       action: 'addImage',
       src: info.srcUrl
-    });
+    }).catch(() => {});
   }
 });
