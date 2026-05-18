@@ -3,6 +3,15 @@
   "name": "PIX8",
   "version": "0.1.0",
   "description": "Find pix fast",
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+8",
+        "mac": "Command+Shift+8"
+      },
+      "description": "Toggle PIX8"
+    }
+  },
   "permissions": [
     "storage",
     "activeTab",
