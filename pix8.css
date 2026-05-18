@@ -148,3 +148,56 @@ html.pix8-active body {
   max-height: 90vh !important;
   object-fit: contain !important;
 }
+
+/* config popup */
+#pix8-root .pix8-cfg {
+  display: none !important;
+  position: absolute !important;
+  top: 36px !important;
+  right: 8px !important;
+  background: #1a1a1a !important;
+  border: 1px solid #444 !important;
+  padding: 12px !important;
+  min-width: 160px !important;
+}
+#pix8-root .pix8-cfg.open {
+  display: block !important;
+}
+#pix8-root .pix8-cfg-title {
+  color: #888 !important;
+  font-size: 11px !important;
+  margin-bottom: 8px !important;
+  display: block !important;
+}
+#pix8-root .pix8-onff {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  padding: 6px 0 !important;
+  border-bottom: 1px solid #222 !important;
+}
+#pix8-root .pix8-onff:last-child {
+  border-bottom: none !important;
+}
+#pix8-root .pix8-onff-name {
+  color: #666 !important;
+  font-size: 12px !important;
+}
+#pix8-root .pix8-onff-toggle {
+  cursor: pointer !important;
+  padding: 2px 8px !important;
+  font-size: 11px !important;
+  border: 1px solid #444 !important;
+  background: #222 !important;
+  color: #666 !important;
+}
+#pix8-root .pix8-onff-toggle.on {
+  background: #141 !important;
+  color: #4a4 !important;
+  border-color: #4a4 !important;
+}
+#pix8-root .pix8-onff-toggle.off {
+  background: #311 !important;
+  color: #a44 !important;
+  border-color: #633 !important;
+}

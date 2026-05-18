@@ -20,6 +20,7 @@
   let currentTag = null;
   let currentView = null;
   let tagHistory = [];
+  let CFG = { WRAP: true, FLICK: true, SQUARE: true };
 
   // --- Storage (chrome.storage.local instead of IndexedDB for simplicity) ---
 
@@ -59,6 +60,12 @@
         <span class="pix8-gear">⚙</span>
       </div>
       <div class="pix8-menu"></div>
+      <div class="pix8-cfg">
+        <span class="pix8-cfg-title">ONFF</span>
+        <div class="pix8-onff"><span class="pix8-onff-name">WRAP</span><span class="pix8-onff-toggle on" data-key="WRAP">ON</span></div>
+        <div class="pix8-onff"><span class="pix8-onff-name">FLICK</span><span class="pix8-onff-toggle on" data-key="FLICK">ON</span></div>
+        <div class="pix8-onff"><span class="pix8-onff-name">SQUARE</span><span class="pix8-onff-toggle on" data-key="SQUARE">ON</span></div>
+      </div>
       <div class="pix8-carousel"></div>
       <div class="pix8-lightbox"><img src="" alt=""></div>
     `;
@@ -70,8 +77,29 @@
     const tagInput = root.querySelector('.pix8-tag-input');
     const menu = root.querySelector('.pix8-menu');
     const carousel = root.querySelector('.pix8-carousel');
+    const gear = root.querySelector('.pix8-gear');
+    const cfg = root.querySelector('.pix8-cfg');
 
     hamburger.addEventListener('click', toggleMenu);
+
+    gear.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cfg.classList.toggle('open');
+      menu.classList.remove('open');
+    });
+
+    cfg.addEventListener('click', (e) => {
+      const toggle = e.target.closest('.pix8-onff-toggle');
+      if (toggle) {
+        const key = toggle.dataset.key;
+        CFG[key] = !CFG[key];
+        toggle.classList.toggle('on', CFG[key]);
+        toggle.classList.toggle('off', !CFG[key]);
+        toggle.textContent = CFG[key] ? 'ON' : 'OFF';
+        applyConfig();
+        chrome.storage.local.set({ pix8_cfg: CFG });
+      }
+    });
 
     tagInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -98,10 +126,13 @@
     });
     root.addEventListener('drop', handleDrop);
 
-    // close menu on outside click
+    // close menus on outside click
     document.addEventListener('click', (e) => {
       if (!menu.contains(e.target) && e.target !== hamburger) {
         menu.classList.remove('open');
+      }
+      if (!cfg.contains(e.target) && e.target !== gear) {
+        cfg.classList.remove('open');
       }
     });
 
@@ -110,6 +141,9 @@
     lightbox.addEventListener('click', () => {
       lightbox.classList.remove('open');
     });
+
+    // load saved config
+    loadConfig();
 
     return root;
   }
@@ -189,6 +223,36 @@
 
       carousel.appendChild(thumb);
     }
+  }
+
+  // --- Config ---
+
+  function applyConfig() {
+    const carousel = root.querySelector('.pix8-carousel');
+    carousel.style.flexWrap = CFG.WRAP ? 'wrap' : 'nowrap';
+    carousel.style.overflowX = CFG.WRAP ? 'visible' : 'auto';
+
+    // SQUARE mode
+    const thumbs = root.querySelectorAll('.pix8-thumb');
+    thumbs.forEach(t => {
+      t.style.width = CFG.SQUARE ? '90px' : '120px';
+    });
+  }
+
+  function loadConfig() {
+    chrome.storage.local.get(['pix8_cfg'], (data) => {
+      if (data.pix8_cfg) {
+        CFG = { ...CFG, ...data.pix8_cfg };
+        // update toggles
+        root.querySelectorAll('.pix8-onff-toggle').forEach(toggle => {
+          const key = toggle.dataset.key;
+          toggle.classList.toggle('on', CFG[key]);
+          toggle.classList.toggle('off', !CFG[key]);
+          toggle.textContent = CFG[key] ? 'ON' : 'OFF';
+        });
+        applyConfig();
+      }
+    });
   }
 
   // --- Lightbox ---
