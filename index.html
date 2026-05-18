@@ -441,10 +441,9 @@ let ptrEl = null;
 let ptrStartX = 0;
 let ptrStartY = 0;
 let ptrStartTime = 0;
-let ptrMode = null; // null, 'scroll', 'sort', 'position'
+let ptrMode = null; // null, 'sort' (scroll mode removed - didn't work)
 let ptrTarget = null; // thumb we're hovering over for exact positioning
 const HOLD_TIME = 100; // ms to hold before sort mode activates
-const SCROLL_VELOCITY = 0.3; // px/ms threshold for scroll intent
 
 // Mouse handlers
 function onPointerDown(e) {
@@ -470,27 +469,11 @@ function onPointerMove(e) {
   const dy = e.clientY - ptrStartY;
   const dt = Date.now() - ptrStartTime;
 
-  // if mode not yet determined
-  if (!ptrMode) {
-    const vx = Math.abs(dx) / dt;
-
-    // fast horizontal = scroll intent (let go, scroll carousel)
-    if (vx > SCROLL_VELOCITY && Math.abs(dx) > Math.abs(dy) * 2) {
-      ptrMode = 'scroll';
-      ptrEl = null;
-      document.removeEventListener('mousemove', onPointerMove);
-      document.removeEventListener('mouseup', onPointerUp);
-      // scroll carousel manually
-      carousel.scrollLeft -= dx;
-      return;
-    }
-
-    // held long enough = sort/position mode
-    if (dt > HOLD_TIME) {
-      ptrMode = 'sort';
-      ptrEl.classList.add('dragging');
-      if (CFG.TRASH) trash.classList.add('active');
-    }
+  // if mode not yet determined, wait for hold time
+  if (!ptrMode && dt > HOLD_TIME) {
+    ptrMode = 'sort';
+    ptrEl.classList.add('dragging');
+    if (CFG.TRASH) trash.classList.add('active');
   }
 
   if (ptrMode === 'sort') {
@@ -714,13 +697,12 @@ trash.addEventListener('drop', (e) => {
 
 // --- Events ---
 
-// mouse wheel scrolls carousel horizontally when WRAP off
-carousel.addEventListener('wheel', (e) => {
-  if (!CFG.WRAP) {
-    e.preventDefault();
-    carousel.scrollLeft += e.deltaY || e.deltaX;
-  }
-});
+// TODO: MOUSE HORIZONTAL SCROLL (circle back)
+// Tried: wheel event -> scrollLeft += deltaY. Didn't work.
+// Tried: fast horizontal drag detection -> carousel.scrollLeft. Didn't work.
+// Arrow keys work (GEFN). Mouse/trackpad horizontal scroll needs investigation.
+// Might need: native overflow-x scroll, or drag on empty carousel area,
+// or trackpad gesture detection. Parking for now.
 
 tagInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
