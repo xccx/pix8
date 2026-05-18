@@ -36,6 +36,8 @@ body { background: #111; color: #888; font: 14px monospace; }
 .thumb.dragover { border-color: #0f0; }
 
 #status { position: fixed; bottom: 10px; left: 10px; color: #444; font-size: 12px; }
+#status .tag-link { color: #686; cursor: pointer; }
+#status .tag-link:hover { color: #8a8; }
 
 #add-url {
   margin-left: 10px;
@@ -181,9 +183,11 @@ async function loadTag(tag) {
   tagInput.value = tag;
 
   let view = await getView(tag);
+  let isNew = false;
   if (!view) {
     view = { path: tag, items: [] };
     await putView(view);
+    isNew = true;
   }
   currentView = view;
 
@@ -196,6 +200,7 @@ async function loadTag(tag) {
   }
 
   log(`loaded: ${tag} (${view.items.length} items)`);
+  if (isNew) setTimeout(showTags, 100);
 }
 
 async function saveCurrentView() {
@@ -347,14 +352,28 @@ document.addEventListener('keydown', (e) => {
 
 // --- Init ---
 
-initDB().then(() => {
-  log('db ready');
-  // load last tag or show available tags
+function showTags() {
   getAllViews().then(views => {
     if (views.length) {
-      log(`tags: ${views.map(v => v.path).join(', ')}`);
+      status.innerHTML = 'tags: ' + views.map(v =>
+        `<a href="#" class="tag-link" data-tag="${v.path}">${v.path}</a>`
+      ).join(', ');
+    } else {
+      status.textContent = 'no tags yet — type one and hit enter';
     }
   });
+}
+
+status.addEventListener('click', (e) => {
+  if (e.target.classList.contains('tag-link')) {
+    e.preventDefault();
+    loadTag(e.target.dataset.tag);
+  }
+});
+
+initDB().then(() => {
+  log('db ready');
+  showTags();
 });
 </script>
 
