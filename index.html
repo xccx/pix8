@@ -47,6 +47,20 @@ body { background: #111; color: #888; font: 14px monospace; }
   object-fit: cover;
   max-width: none; max-height: none;
 }
+
+/* lightbox: full-size view */
+#lightbox {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.9);
+  z-index: 10001;
+  justify-content: center; align-items: center;
+  cursor: pointer;
+}
+#lightbox.open { display: flex; }
+#lightbox img {
+  max-width: 90vw; max-height: 90vh;
+  object-fit: contain;
+}
 .thumb.dragging { opacity: 0.5; }
 .thumb.dragover { border-color: #0f0; }
 
@@ -133,11 +147,13 @@ body { background: #111; color: #888; font: 14px monospace; }
   </div>
   <div class="onff">
     <span class="onff-name">SQUARE</span>
-    <span class="onff-toggle off" data-key="SQUARE">OFF</span>
+    <span class="onff-toggle on" data-key="SQUARE">ON</span>
   </div>
 </div>
 
 <div id="carousel"></div>
+
+<div id="lightbox"><img src="" alt=""></div>
 
 <div id="status">ready</div>
 
@@ -145,7 +161,7 @@ body { background: #111; color: #888; font: 14px monospace; }
 // PIX8 v1 standalone — tag + sort + indexeddb
 
 // --- ONFF Config ---
-const DEFAULTS = { WRAP: true, FLICK: true, TRASH: true, SQUARE: false };
+const DEFAULTS = { WRAP: true, FLICK: true, TRASH: true, SQUARE: true };
 let CFG = { ...DEFAULTS };
 
 function loadConfig() {
@@ -283,8 +299,20 @@ const tagInput = $('tag-input');
 const addUrlInput = $('add-url');
 const trash = $('trash');
 const status = $('status');
+const lightbox = $('lightbox');
+const lightboxImg = lightbox.querySelector('img');
 
 function log(msg) { status.textContent = msg; console.log(msg); }
+
+function showLightbox(src) {
+  lightboxImg.src = src;
+  lightbox.classList.add('open');
+}
+
+lightbox.addEventListener('click', () => {
+  lightbox.classList.remove('open');
+  lightboxImg.src = '';
+});
 
 function genId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -308,6 +336,13 @@ function createThumb(item) {
   div.addEventListener('touchstart', onTouchStart, { passive: false });
   div.addEventListener('touchmove', onTouchMove, { passive: false });
   div.addEventListener('touchend', onTouchEnd);
+
+  // double-click: show full size
+  div.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    const img = div.querySelector('img');
+    if (img) showLightbox(img.src);
+  });
 
   return div;
 }
