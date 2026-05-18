@@ -278,7 +278,6 @@ function createThumb(item) {
   const div = document.createElement('div');
   div.className = 'thumb';
   div.dataset.id = item.id;
-  div.draggable = true;
 
   const img = document.createElement('img');
   img.src = item.src;
@@ -286,14 +285,10 @@ function createThumb(item) {
   img.onerror = () => { img.style.display = 'none'; div.textContent = '?'; };
   div.appendChild(img);
 
-  // drag events (up/down flick OR drop-on-thumb to reorder)
-  div.addEventListener('dragstart', onDragStart);
-  div.addEventListener('dragend', onDragEnd);
-  div.addEventListener('dragover', onThumbDragOver);
-  div.addEventListener('dragleave', onThumbDragLeave);
-  div.addEventListener('drop', onThumbDrop);
+  // mouse events (hold + vertical = sort)
+  div.addEventListener('mousedown', onPointerDown);
 
-  // touch events (detect scroll vs sort intent)
+  // touch events (same logic)
   div.addEventListener('touchstart', onTouchStart, { passive: false });
   div.addEventListener('touchmove', onTouchMove, { passive: false });
   div.addEventListener('touchend', onTouchEnd);
@@ -441,15 +436,101 @@ function onThumbDrop(e) {
   saveCurrentView();
 }
 
-// --- Touch gestures (scroll vs sort intent) ---
-let touchEl = null;
-let touchStartX = 0;
-let touchStartY = 0;
-let touchStartTime = 0;
-let touchMode = null; // null, 'scroll', 'sort'
+// --- Pointer gestures (mouse + touch, unified) ---
+let ptrEl = null;
+let ptrStartX = 0;
+let ptrStartY = 0;
+let ptrStartTime = 0;
+let ptrMode = null; // null, 'scroll', 'sort'
 const HOLD_TIME = 150; // ms to hold before sort mode activates
 const SCROLL_VELOCITY = 0.5; // px/ms threshold for scroll intent
 
+// Mouse handlers
+function onPointerDown(e) {
+  if (e.button !== 0) return; // left click only
+  const thumb = e.target.closest('.thumb');
+  if (!thumb) return;
+
+  ptrEl = thumb;
+  ptrStartX = e.clientX;
+  ptrStartY = e.clientY;
+  ptrStartTime = Date.now();
+  ptrMode = null;
+  ptrEl.classList.add('dragging');
+
+  document.addEventListener('mousemove', onPointerMove);
+  document.addEventListener('mouseup', onPointerUp);
+  e.preventDefault();
+}
+
+function onPointerMove(e) {
+  if (!ptrEl) return;
+
+  const dx = e.clientX - ptrStartX;
+  const dy = e.clientY - ptrStartY;
+  const dt = Date.now() - ptrStartTime;
+
+  // if mode not yet determined
+  if (!ptrMode) {
+    const vx = Math.abs(dx) / dt;
+
+    // fast horizontal = scroll intent (let go)
+    if (vx > SCROLL_VELOCITY && Math.abs(dx) > Math.abs(dy)) {
+      ptrMode = 'scroll';
+      ptrEl.classList.remove('dragging');
+      ptrEl = null;
+      document.removeEventListener('mousemove', onPointerMove);
+      document.removeEventListener('mouseup', onPointerUp);
+      return;
+    }
+
+    // held long enough + vertical = sort mode
+    if (dt > HOLD_TIME && Math.abs(dy) > 10) {
+      ptrMode = 'sort';
+    }
+  }
+
+  if (ptrMode === 'sort') {
+    ptrEl.style.transform = `translateY(${dy}px)`;
+  }
+}
+
+function onPointerUp(e) {
+  document.removeEventListener('mousemove', onPointerMove);
+  document.removeEventListener('mouseup', onPointerUp);
+
+  if (!ptrEl) return;
+
+  if (ptrMode === 'sort' && CFG.FLICK) {
+    const dy = e.clientY - ptrStartY;
+    const shift = Math.round(dy / (THUMB_HEIGHT * 0.5));
+
+    if (shift !== 0) {
+      const thumbs = [...carousel.querySelectorAll('.thumb')];
+      const currentIdx = thumbs.indexOf(ptrEl);
+      let newIdx = currentIdx + shift;
+      newIdx = Math.max(0, Math.min(thumbs.length - 1, newIdx));
+
+      if (newIdx !== currentIdx) {
+        ptrEl.remove();
+        const remaining = [...carousel.querySelectorAll('.thumb')];
+        if (newIdx >= remaining.length) {
+          carousel.appendChild(ptrEl);
+        } else {
+          remaining[newIdx].before(ptrEl);
+        }
+        saveCurrentView();
+      }
+    }
+  }
+
+  ptrEl.style.transform = '';
+  ptrEl.classList.remove('dragging');
+  ptrEl = null;
+  ptrMode = null;
+}
+
+// Touch handlers (same logic, different event shape)
 function onTouchStart(e) {
   const thumb = e.target.closest('.thumb');
   if (!thumb) return;
