@@ -441,9 +441,10 @@ let ptrEl = null;
 let ptrStartX = 0;
 let ptrStartY = 0;
 let ptrStartTime = 0;
-let ptrMode = null; // null, 'scroll', 'sort'
-const HOLD_TIME = 150; // ms to hold before sort mode activates
-const SCROLL_VELOCITY = 0.5; // px/ms threshold for scroll intent
+let ptrMode = null; // null, 'scroll', 'sort', 'position'
+let ptrTarget = null; // thumb we're hovering over for exact positioning
+const HOLD_TIME = 100; // ms to hold before sort mode activates
+const SCROLL_VELOCITY = 0.3; // px/ms threshold for scroll intent
 
 // Mouse handlers
 function onPointerDown(e) {
@@ -456,11 +457,10 @@ function onPointerDown(e) {
   ptrStartY = e.clientY;
   ptrStartTime = Date.now();
   ptrMode = null;
-  ptrEl.classList.add('dragging');
+  ptrTarget = null;
 
   document.addEventListener('mousemove', onPointerMove);
   document.addEventListener('mouseup', onPointerUp);
-  e.preventDefault();
 }
 
 function onPointerMove(e) {
@@ -474,24 +474,53 @@ function onPointerMove(e) {
   if (!ptrMode) {
     const vx = Math.abs(dx) / dt;
 
-    // fast horizontal = scroll intent (let go)
-    if (vx > SCROLL_VELOCITY && Math.abs(dx) > Math.abs(dy)) {
+    // fast horizontal = scroll intent (let go, scroll carousel)
+    if (vx > SCROLL_VELOCITY && Math.abs(dx) > Math.abs(dy) * 2) {
       ptrMode = 'scroll';
-      ptrEl.classList.remove('dragging');
       ptrEl = null;
       document.removeEventListener('mousemove', onPointerMove);
       document.removeEventListener('mouseup', onPointerUp);
+      // scroll carousel manually
+      carousel.scrollLeft -= dx;
       return;
     }
 
-    // held long enough + vertical = sort mode
-    if (dt > HOLD_TIME && Math.abs(dy) > 10) {
+    // held long enough = sort/position mode
+    if (dt > HOLD_TIME) {
       ptrMode = 'sort';
+      ptrEl.classList.add('dragging');
+      if (CFG.TRASH) trash.classList.add('active');
     }
   }
 
   if (ptrMode === 'sort') {
-    ptrEl.style.transform = `translateY(${dy}px)`;
+    e.preventDefault();
+    // move thumb with pointer
+    ptrEl.style.transform = `translate(${dx}px, ${dy}px)`;
+    ptrEl.style.zIndex = '100';
+
+    // check what we're hovering over
+    ptrEl.style.pointerEvents = 'none';
+    const elBelow = document.elementFromPoint(e.clientX, e.clientY);
+    ptrEl.style.pointerEvents = '';
+
+    // clear old target highlight
+    if (ptrTarget) ptrTarget.classList.remove('dragover');
+    ptrTarget = null;
+
+    // check for drop targets
+    const thumbBelow = elBelow?.closest('.thumb');
+    if (thumbBelow && thumbBelow !== ptrEl) {
+      ptrTarget = thumbBelow;
+      ptrTarget.classList.add('dragover');
+    }
+
+    // check trash
+    if (elBelow?.id === 'trash') {
+      trash.classList.add('dragover');
+    } else {
+      trash.classList.remove('dragover');
+    }
   }
 }
 
@@ -501,10 +530,28 @@ function onPointerUp(e) {
 
   if (!ptrEl) return;
 
-  if (ptrMode === 'sort' && CFG.FLICK) {
-    const dy = e.clientY - ptrStartY;
-    const shift = Math.round(dy / (THUMB_HEIGHT * 0.5));
+  const dy = e.clientY - ptrStartY;
+  let reordered = false;
 
+  // check if dropping on trash
+  ptrEl.style.pointerEvents = 'none';
+  const elBelow = document.elementFromPoint(e.clientX, e.clientY);
+  ptrEl.style.pointerEvents = '';
+
+  if (elBelow?.id === 'trash' && CFG.TRASH) {
+    ptrEl.remove();
+    reordered = true;
+    log('deleted');
+  }
+  // exact position: drop on another thumb
+  else if (ptrTarget) {
+    ptrTarget.classList.remove('dragover');
+    ptrTarget.before(ptrEl);
+    reordered = true;
+  }
+  // flick: use Y distance
+  else if (ptrMode === 'sort' && CFG.FLICK) {
+    const shift = Math.round(dy / (THUMB_HEIGHT * 0.5));
     if (shift !== 0) {
       const thumbs = [...carousel.querySelectorAll('.thumb')];
       const currentIdx = thumbs.indexOf(ptrEl);
@@ -519,15 +566,20 @@ function onPointerUp(e) {
         } else {
           remaining[newIdx].before(ptrEl);
         }
-        saveCurrentView();
+        reordered = true;
       }
     }
   }
 
+  if (reordered) saveCurrentView();
+
   ptrEl.style.transform = '';
+  ptrEl.style.zIndex = '';
   ptrEl.classList.remove('dragging');
+  trash.classList.remove('active', 'dragover');
   ptrEl = null;
   ptrMode = null;
+  ptrTarget = null;
 }
 
 // Touch handlers (same logic, different event shape)
