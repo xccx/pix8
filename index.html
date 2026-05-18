@@ -58,14 +58,64 @@ body { background: #111; color: #888; font: 14px monospace; }
 }
 #trash.active { display: inline; }
 #trash.dragover { background: #400; color: #f66; border-color: #f66; }
+
+/* config popup */
+#cfg-btn {
+  float: right; cursor: pointer; color: #555;
+  padding: 4px 8px; border: 1px solid #333;
+}
+#cfg-btn:hover { color: #888; border-color: #555; }
+
+#cfg-popup {
+  display: none; position: fixed; top: 50px; right: 10px;
+  background: #1a1a1a; border: 1px solid #444;
+  padding: 15px; min-width: 200px; z-index: 10000;
+}
+#cfg-popup.open { display: block; }
+#cfg-popup h3 { color: #888; margin-bottom: 10px; font-size: 12px; }
+
+.onff {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 0; border-bottom: 1px solid #222;
+}
+.onff:last-child { border-bottom: none; }
+.onff-name { color: #666; font-size: 12px; }
+.onff-toggle {
+  cursor: pointer; padding: 2px 8px; font-size: 11px;
+  border: 1px solid #444; background: #222; color: #666;
+}
+.onff-toggle.on { background: #141; color: #4a4; border-color: #4a4; }
+.onff-toggle.off { background: #311; color: #a44; border-color: #633; }
+
+/* WRAP off = single row scroll */
+#carousel.nowrap {
+  flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
+}
 </style>
 </head>
 <body>
 
 <div id="bar">
+  <span id="cfg-btn">CFG</span>
   <input id="tag-input" placeholder="tag" autofocus>
   <input id="add-url" placeholder="paste image url, enter to add">
   <span id="trash">DROP TO DELETE</span>
+</div>
+
+<div id="cfg-popup">
+  <h3>ONFF</h3>
+  <div class="onff">
+    <span class="onff-name">WRAP</span>
+    <span class="onff-toggle on" data-key="WRAP">ON</span>
+  </div>
+  <div class="onff">
+    <span class="onff-name">FLICK</span>
+    <span class="onff-toggle on" data-key="FLICK">ON</span>
+  </div>
+  <div class="onff">
+    <span class="onff-name">TRASH</span>
+    <span class="onff-toggle on" data-key="TRASH">ON</span>
+  </div>
 </div>
 
 <div id="carousel"></div>
@@ -74,6 +124,62 @@ body { background: #111; color: #888; font: 14px monospace; }
 
 <script>
 // PIX8 v1 standalone — tag + sort + indexeddb
+
+// --- ONFF Config ---
+const DEFAULTS = { WRAP: true, FLICK: true, TRASH: true };
+let CFG = { ...DEFAULTS };
+
+function loadConfig() {
+  try {
+    const saved = localStorage.getItem('pix8_cfg');
+    if (saved) CFG = { ...DEFAULTS, ...JSON.parse(saved) };
+  } catch (e) {}
+}
+
+function saveConfig() {
+  localStorage.setItem('pix8_cfg', JSON.stringify(CFG));
+}
+
+function applyConfig() {
+  // WRAP
+  document.getElementById('carousel').classList.toggle('nowrap', !CFG.WRAP);
+
+  // update toggle buttons
+  document.querySelectorAll('.onff-toggle').forEach(btn => {
+    const key = btn.dataset.key;
+    const isOn = CFG[key];
+    btn.classList.toggle('on', isOn);
+    btn.classList.toggle('off', !isOn);
+    btn.textContent = isOn ? 'ON' : 'OFF';
+  });
+}
+
+// config popup
+document.getElementById('cfg-btn').addEventListener('click', () => {
+  document.getElementById('cfg-popup').classList.toggle('open');
+});
+
+document.getElementById('cfg-popup').addEventListener('click', (e) => {
+  if (e.target.classList.contains('onff-toggle')) {
+    const key = e.target.dataset.key;
+    CFG[key] = !CFG[key];
+    saveConfig();
+    applyConfig();
+  }
+});
+
+// close popup on outside click
+document.addEventListener('click', (e) => {
+  const popup = document.getElementById('cfg-popup');
+  const btn = document.getElementById('cfg-btn');
+  if (!popup.contains(e.target) && e.target !== btn) {
+    popup.classList.remove('open');
+  }
+});
+
+loadConfig();
+
+// --- IndexedDB ---
 
 const DB_NAME = 'pix8';
 const DB_VERSION = 1;
@@ -258,14 +364,14 @@ function onDragStart(e) {
   dragStartIdx = thumbs.indexOf(draggedEl);
   e.dataTransfer.effectAllowed = 'move';
   e.dataTransfer.setData('text/plain', draggedEl.dataset.id);
-  trash.classList.add('active');
+  if (CFG.TRASH) trash.classList.add('active');
 }
 
 function onDragEnd(e) {
   if (!draggedEl) return;
 
   // if drop already handled (on another thumb), skip flick logic
-  if (!dropHandled) {
+  if (!dropHandled && CFG.FLICK) {
     const deltaY = e.clientY - dragStartY;
 
     // only do flick if Y delta exceeds threshold
@@ -448,6 +554,7 @@ status.addEventListener('click', (e) => {
 
 initDB().then(() => {
   log('db ready');
+  applyConfig();
   showTags();
 });
 </script>
