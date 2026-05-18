@@ -1,0 +1,130 @@
+/* PIX8 injected styles - high specificity to avoid page conflicts */
+
+#pix8-root {
+  all: initial !important;
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 2147483647 !important;
+  font: 14px monospace !important;
+  background: #000 !important;
+  display: none !important;
+}
+
+#pix8-root.open {
+  display: block !important;
+}
+
+#pix8-root * {
+  all: unset !important;
+  box-sizing: border-box !important;
+}
+
+/* push page down when open */
+html.pix8-active {
+  margin-top: 110px !important;
+}
+html.pix8-active body {
+  margin-top: 0 !important;
+}
+
+/* bar */
+#pix8-root .pix8-bar {
+  display: flex !important;
+  align-items: center !important;
+  background: #000 !important;
+  height: 36px !important;
+}
+
+#pix8-root .pix8-hamburger {
+  font-size: 24px !important;
+  padding: 4px 10px !important;
+  cursor: pointer !important;
+  color: #666 !important;
+}
+#pix8-root .pix8-hamburger:hover {
+  color: #aaa !important;
+}
+
+#pix8-root .pix8-tag-input {
+  flex: 1 !important;
+  background: #000 !important;
+  color: #fff !important;
+  border: none !important;
+  font: 16px monospace !important;
+  padding: 8px 12px !important;
+}
+
+#pix8-root .pix8-gear {
+  font-size: 32px !important;
+  padding: 0 8px !important;
+  cursor: pointer !important;
+  color: #555 !important;
+}
+#pix8-root .pix8-gear:hover {
+  color: #888 !important;
+}
+
+/* carousel */
+#pix8-root .pix8-carousel {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  padding: 8px !important;
+  background: #111 !important;
+  min-height: 60px !important;
+  max-height: 200px !important;
+  overflow-y: auto !important;
+}
+
+#pix8-root .pix8-thumb {
+  width: 90px !important;
+  height: 90px !important;
+  background: #222 !important;
+  border: 2px solid #333 !important;
+  cursor: grab !important;
+  overflow: hidden !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+#pix8-root .pix8-thumb img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+
+#pix8-root .pix8-thumb.dragging {
+  opacity: 0.5 !important;
+}
+
+/* tag menu */
+#pix8-root .pix8-menu {
+  display: none !important;
+  position: absolute !important;
+  top: 36px !important;
+  left: 0 !important;
+  background: #111 !important;
+  border: 1px solid #333 !important;
+  min-width: 150px !important;
+}
+#pix8-root .pix8-menu.open {
+  display: block !important;
+}
+#pix8-root .pix8-menu-item {
+  display: block !important;
+  padding: 8px 12px !important;
+  cursor: pointer !important;
+  color: #888 !important;
+}
+#pix8-root .pix8-menu-item:hover {
+  background: #222 !important;
+  color: #fff !important;
+}
+
+/* drop indicator */
+#pix8-root.dragover {
+  outline: 2px dashed #4a4 !important;
+}

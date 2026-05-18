@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "PIX8",
+  "version": "0.1.0",
+  "description": "Find pix fast",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "contextMenus"
+  ],
+  "action": {
+    "default_title": "Toggle PIX8"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "css": ["pix8.css"],
+      "run_at": "document_end"
+    }
+  ]
+}

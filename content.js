@@ -1,0 +1,300 @@
+// PIX8 content script - injects into pages
+
+(function() {
+  'use strict';
+
+  // don't inject into extension pages or iframes
+  if (window !== window.top) return;
+  if (location.protocol === 'chrome-extension:') return;
+
+  let root = null;
+  let isOpen = false;
+  let currentTag = null;
+  let currentView = null;
+  let tagHistory = [];
+
+  // --- Storage (chrome.storage.local instead of IndexedDB for simplicity) ---
+
+  async function loadData() {
+    return new Promise(resolve => {
+      chrome.storage.local.get(['pix8_items', 'pix8_views', 'pix8_history', 'pix8_lastTag'], resolve);
+    });
+  }
+
+  async function saveItems(items) {
+    return chrome.storage.local.set({ pix8_items: items });
+  }
+
+  async function saveViews(views) {
+    return chrome.storage.local.set({ pix8_views: views });
+  }
+
+  async function saveHistory(history) {
+    return chrome.storage.local.set({ pix8_history: history });
+  }
+
+  async function saveLastTag(tag) {
+    return chrome.storage.local.set({ pix8_lastTag: tag });
+  }
+
+  // --- UI ---
+
+  function createUI() {
+    if (root) return root;
+
+    root = document.createElement('div');
+    root.id = 'pix8-root';
+    root.innerHTML = `
+      <div class="pix8-bar">
+        <span class="pix8-hamburger">☰</span>
+        <input class="pix8-tag-input" placeholder="tag">
+        <span class="pix8-gear">⚙</span>
+      </div>
+      <div class="pix8-menu"></div>
+      <div class="pix8-carousel"></div>
+    `;
+
+    document.documentElement.appendChild(root);
+
+    // event handlers
+    const hamburger = root.querySelector('.pix8-hamburger');
+    const tagInput = root.querySelector('.pix8-tag-input');
+    const menu = root.querySelector('.pix8-menu');
+    const carousel = root.querySelector('.pix8-carousel');
+
+    hamburger.addEventListener('click', toggleMenu);
+
+    tagInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const tag = tagInput.value.trim();
+        if (tag) loadTag(tag);
+      }
+    });
+
+    menu.addEventListener('click', (e) => {
+      const item = e.target.closest('.pix8-menu-item');
+      if (item?.dataset.tag) {
+        loadTag(item.dataset.tag);
+        menu.classList.remove('open');
+      }
+    });
+
+    // drag and drop from page
+    root.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      root.classList.add('dragover');
+    });
+    root.addEventListener('dragleave', () => {
+      root.classList.remove('dragover');
+    });
+    root.addEventListener('drop', handleDrop);
+
+    // close menu on outside click
+    document.addEventListener('click', (e) => {
+      if (!menu.contains(e.target) && e.target !== hamburger) {
+        menu.classList.remove('open');
+      }
+    });
+
+    return root;
+  }
+
+  async function toggleMenu() {
+    const menu = root.querySelector('.pix8-menu');
+    const data = await loadData();
+    const views = data.pix8_views || {};
+    const history = data.pix8_history || [];
+
+    const tags = Object.keys(views);
+    if (!tags.length) {
+      menu.innerHTML = '<span class="pix8-menu-item" style="color:#555">no tags</span>';
+    } else {
+      // sort by history (LIFO)
+      const sorted = [...tags].sort((a, b) => {
+        const ai = history.indexOf(a);
+        const bi = history.indexOf(b);
+        if (ai === -1 && bi === -1) return 0;
+        if (ai === -1) return 1;
+        if (bi === -1) return -1;
+        return ai - bi;
+      });
+      menu.innerHTML = sorted.map(t =>
+        `<span class="pix8-menu-item" data-tag="${t}">${t}</span>`
+      ).join('');
+    }
+    menu.classList.toggle('open');
+  }
+
+  async function loadTag(tag) {
+    const data = await loadData();
+    const views = data.pix8_views || {};
+    const items = data.pix8_items || {};
+    let history = data.pix8_history || [];
+
+    currentTag = tag;
+    root.querySelector('.pix8-tag-input').value = tag;
+
+    // update history (LIFO)
+    history = history.filter(t => t !== tag);
+    history.unshift(tag);
+    history = history.slice(0, 50);
+    await saveHistory(history);
+    await saveLastTag(tag);
+
+    // get or create view
+    if (!views[tag]) {
+      views[tag] = [];
+      await saveViews(views);
+    }
+    currentView = views[tag];
+
+    // render thumbs
+    renderThumbs(items);
+  }
+
+  function renderThumbs(items) {
+    const carousel = root.querySelector('.pix8-carousel');
+    carousel.innerHTML = '';
+
+    for (const id of currentView) {
+      const item = items[id];
+      if (!item) continue;
+
+      const thumb = document.createElement('div');
+      thumb.className = 'pix8-thumb';
+      thumb.dataset.id = id;
+      thumb.innerHTML = `<img src="${item.src}" draggable="false">`;
+      thumb.draggable = true;
+
+      thumb.addEventListener('dragstart', onThumbDragStart);
+      thumb.addEventListener('dragend', onThumbDragEnd);
+      thumb.addEventListener('dragover', onThumbDragOver);
+      thumb.addEventListener('drop', onThumbDrop);
+
+      carousel.appendChild(thumb);
+    }
+  }
+
+  // --- Drag/Drop for reordering ---
+
+  let draggedThumb = null;
+
+  function onThumbDragStart(e) {
+    draggedThumb = e.target.closest('.pix8-thumb');
+    draggedThumb.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+  }
+
+  function onThumbDragEnd() {
+    if (draggedThumb) {
+      draggedThumb.classList.remove('dragging');
+      draggedThumb = null;
+    }
+  }
+
+  function onThumbDragOver(e) {
+    e.preventDefault();
+    if (!draggedThumb) return;
+  }
+
+  async function onThumbDrop(e) {
+    e.preventDefault();
+    if (!draggedThumb) return;
+
+    const target = e.target.closest('.pix8-thumb');
+    if (target && target !== draggedThumb) {
+      target.before(draggedThumb);
+      await saveCurrentOrder();
+    }
+  }
+
+  async function saveCurrentOrder() {
+    const thumbs = root.querySelectorAll('.pix8-thumb');
+    currentView = [...thumbs].map(t => t.dataset.id);
+
+    const data = await loadData();
+    const views = data.pix8_views || {};
+    views[currentTag] = currentView;
+    await saveViews(views);
+  }
+
+  // --- Drop images from page ---
+
+  async function handleDrop(e) {
+    e.preventDefault();
+    root.classList.remove('dragover');
+
+    // check for image URL in dataTransfer
+    const url = e.dataTransfer.getData('text/uri-list') ||
+                e.dataTransfer.getData('text/plain');
+
+    if (url && url.match(/\.(jpg|jpeg|png|gif|webp|svg)/i)) {
+      await addImage(url);
+    }
+
+    // check for dropped files
+    const files = e.dataTransfer.files;
+    for (const file of files) {
+      if (file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onload = () => addImage(reader.result);
+        reader.readAsDataURL(file);
+      }
+    }
+  }
+
+  async function addImage(src) {
+    if (!currentTag) {
+      console.log('PIX8: no tag loaded');
+      return;
+    }
+
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+    const data = await loadData();
+    const items = data.pix8_items || {};
+    const views = data.pix8_views || {};
+
+    items[id] = { id, src };
+    currentView.push(id);
+    views[currentTag] = currentView;
+
+    await saveItems(items);
+    await saveViews(views);
+
+    renderThumbs(items);
+  }
+
+  // --- Toggle ---
+
+  function toggle() {
+    if (!root) createUI();
+    isOpen = !isOpen;
+
+    if (isOpen) {
+      root.classList.add('open');
+      document.documentElement.classList.add('pix8-active');
+      // load last tag
+      loadData().then(data => {
+        if (data.pix8_lastTag) {
+          loadTag(data.pix8_lastTag);
+        }
+      });
+    } else {
+      root.classList.remove('open');
+      document.documentElement.classList.remove('pix8-active');
+    }
+  }
+
+  // --- Message handler ---
+
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (msg.action === 'toggle') {
+      toggle();
+    } else if (msg.action === 'addImage') {
+      if (!isOpen) toggle();
+      addImage(msg.src);
+    }
+  });
+
+})();
