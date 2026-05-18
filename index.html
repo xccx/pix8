@@ -293,6 +293,11 @@ function createThumb(item) {
   div.addEventListener('dragleave', onThumbDragLeave);
   div.addEventListener('drop', onThumbDrop);
 
+  // touch events (detect scroll vs sort intent)
+  div.addEventListener('touchstart', onTouchStart, { passive: false });
+  div.addEventListener('touchmove', onTouchMove, { passive: false });
+  div.addEventListener('touchend', onTouchEnd);
+
   return div;
 }
 
@@ -434,6 +439,96 @@ function onThumbDrop(e) {
   target.before(draggedEl);
   dropHandled = true;
   saveCurrentView();
+}
+
+// --- Touch gestures (scroll vs sort intent) ---
+let touchEl = null;
+let touchStartX = 0;
+let touchStartY = 0;
+let touchStartTime = 0;
+let touchMode = null; // null, 'scroll', 'sort'
+const HOLD_TIME = 150; // ms to hold before sort mode activates
+const SCROLL_VELOCITY = 0.5; // px/ms threshold for scroll intent
+
+function onTouchStart(e) {
+  const thumb = e.target.closest('.thumb');
+  if (!thumb) return;
+
+  touchEl = thumb;
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
+  touchStartTime = Date.now();
+  touchMode = null;
+  touchEl.classList.add('dragging');
+}
+
+function onTouchMove(e) {
+  if (!touchEl) return;
+
+  const touch = e.touches[0];
+  const dx = touch.clientX - touchStartX;
+  const dy = touch.clientY - touchStartY;
+  const dt = Date.now() - touchStartTime;
+
+  // if mode not yet determined
+  if (!touchMode) {
+    const vx = Math.abs(dx) / dt;
+    const vy = Math.abs(dy) / dt;
+
+    // fast horizontal = scroll intent
+    if (vx > SCROLL_VELOCITY && Math.abs(dx) > Math.abs(dy)) {
+      touchMode = 'scroll';
+      touchEl.classList.remove('dragging');
+      touchEl = null;
+      return; // let native scroll happen
+    }
+
+    // held long enough + vertical movement = sort mode
+    if (dt > HOLD_TIME && Math.abs(dy) > 10) {
+      touchMode = 'sort';
+      e.preventDefault();
+    }
+  }
+
+  if (touchMode === 'sort') {
+    e.preventDefault();
+    // visual feedback: shift thumb position
+    touchEl.style.transform = `translateY(${dy}px)`;
+  }
+}
+
+function onTouchEnd(e) {
+  if (!touchEl) return;
+
+  if (touchMode === 'sort' && CFG.FLICK) {
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    const shift = Math.round(dy / (THUMB_HEIGHT * 0.5));
+
+    if (shift !== 0) {
+      const thumbs = [...carousel.querySelectorAll('.thumb')];
+      const currentIdx = thumbs.indexOf(touchEl);
+      let newIdx = currentIdx + shift;
+      newIdx = Math.max(0, Math.min(thumbs.length - 1, newIdx));
+
+      if (newIdx !== currentIdx) {
+        touchEl.remove();
+        const remaining = [...carousel.querySelectorAll('.thumb')];
+        if (newIdx >= remaining.length) {
+          carousel.appendChild(touchEl);
+        } else {
+          remaining[newIdx].before(touchEl);
+        }
+        saveCurrentView();
+      }
+    }
+  }
+
+  if (touchEl) {
+    touchEl.style.transform = '';
+    touchEl.classList.remove('dragging');
+  }
+  touchEl = null;
+  touchMode = null;
 }
 
 // trash drop zone
