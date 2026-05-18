@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>PIX8</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #111; color: #888; font: 14px monospace; }
+
+#bar {
+  position: fixed; top: 0; left: 0; right: 0;
+  background: #1a1a1a; border-bottom: 1px solid #333;
+  padding: 8px; z-index: 9999;
+}
+
+#tag-input {
+  background: #000; color: #fff; border: 1px solid #444;
+  font: 14px monospace; padding: 4px 8px; width: 200px;
+}
+#tag-input:focus { outline: none; border-color: #666; }
+
+#carousel {
+  margin-top: 50px; padding: 10px;
+  display: flex; flex-wrap: wrap; gap: 8px;
+  min-height: 200px;
+}
+
+.thumb {
+  width: 120px; height: 90px;
+  background: #222; border: 2px solid #333;
+  cursor: grab; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+.thumb img { max-width: 100%; max-height: 100%; pointer-events: none; }
+.thumb.dragging { opacity: 0.5; }
+.thumb.dragover { border-color: #0f0; }
+
+#status { position: fixed; bottom: 10px; left: 10px; color: #444; font-size: 12px; }
+
+#add-url {
+  margin-left: 10px;
+  background: #000; color: #666; border: 1px solid #333;
+  font: 12px monospace; padding: 2px 6px; width: 300px;
+}
+#add-url::placeholder { color: #444; }
+</style>
+</head>
+<body>
+
+<div id="bar">
+  <input id="tag-input" placeholder="tag" autofocus>
+  <input id="add-url" placeholder="paste image url, enter to add">
+</div>
+
+<div id="carousel"></div>
+
+<div id="status">ready</div>
+
+<script>
+// PIX8 v1 standalone — tag + sort + indexeddb
+
+const DB_NAME = 'pix8';
+const DB_VERSION = 1;
+let db = null;
+
+// --- IndexedDB ---
+
+async function initDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => { db = req.result; resolve(db); };
+    req.onupgradeneeded = (e) => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('items')) {
+        d.createObjectStore('items', { keyPath: 'id' });
+      }
+      if (!d.objectStoreNames.contains('views')) {
+        d.createObjectStore('views', { keyPath: 'path' });
+      }
+    };
+  });
+}
+
+async function getItem(id) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('items', 'readonly');
+    const req = tx.objectStore('items').get(id);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function putItem(item) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('items', 'readwrite');
+    const req = tx.objectStore('items').put(item);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function getView(path) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('views', 'readonly');
+    const req = tx.objectStore('views').get(path);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function putView(view) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('views', 'readwrite');
+    const req = tx.objectStore('views').put(view);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function getAllViews() {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('views', 'readonly');
+    const req = tx.objectStore('views').getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+// --- State ---
+
+let currentTag = null;
+let currentView = null; // { path, items: [id, ...] }
+
+// --- UI ---
+
+const $ = id => document.getElementById(id);
+const carousel = $('carousel');
+const tagInput = $('tag-input');
+const addUrlInput = $('add-url');
+const status = $('status');
+
+function log(msg) { status.textContent = msg; console.log(msg); }
+
+function genId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function createThumb(item) {
+  const div = document.createElement('div');
+  div.className = 'thumb';
+  div.dataset.id = item.id;
+  div.draggable = true;
+
+  const img = document.createElement('img');
+  img.src = item.src;
+  img.alt = item.id;
+  img.onerror = () => { img.style.display = 'none'; div.textContent = '?'; };
+  div.appendChild(img);
+
+  // drag events
+  div.addEventListener('dragstart', onDragStart);
+  div.addEventListener('dragend', onDragEnd);
+  div.addEventListener('dragover', onDragOver);
+  div.addEventListener('dragleave', onDragLeave);
+  div.addEventListener('drop', onDrop);
+
+  return div;
+}
+
+async function loadTag(tag) {
+  if (!tag) return;
+  currentTag = tag;
+  tagInput.value = tag;
+
+  let view = await getView(tag);
+  if (!view) {
+    view = { path: tag, items: [] };
+    await putView(view);
+  }
+  currentView = view;
+
+  carousel.innerHTML = '';
+  for (const id of view.items) {
+    const item = await getItem(id);
+    if (item) {
+      carousel.appendChild(createThumb(item));
+    }
+  }
+
+  log(`loaded: ${tag} (${view.items.length} items)`);
+}
+
+async function saveCurrentView() {
+  if (!currentView) return;
+
+  const ids = [...carousel.querySelectorAll('.thumb')].map(t => t.dataset.id);
+  currentView.items = ids;
+  await putView(currentView);
+  log(`saved: ${currentTag} (${ids.length} items)`);
+}
+
+async function addImage(src) {
+  if (!currentView) {
+    log('no tag loaded');
+    return;
+  }
+
+  const id = genId();
+  const item = { id, src };
+  await putItem(item);
+
+  currentView.items.push(id);
+  await putView(currentView);
+
+  carousel.appendChild(createThumb(item));
+  log(`added: ${id}`);
+}
+
+// --- Drag & Drop ---
+
+let draggedEl = null;
+
+function onDragStart(e) {
+  draggedEl = e.target.closest('.thumb');
+  draggedEl.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', draggedEl.dataset.id);
+}
+
+function onDragEnd(e) {
+  if (draggedEl) draggedEl.classList.remove('dragging');
+  draggedEl = null;
+  document.querySelectorAll('.thumb.dragover').forEach(t => t.classList.remove('dragover'));
+}
+
+function onDragOver(e) {
+  e.preventDefault();
+  const thumb = e.target.closest('.thumb');
+  if (thumb && thumb !== draggedEl) {
+    thumb.classList.add('dragover');
+  }
+}
+
+function onDragLeave(e) {
+  const thumb = e.target.closest('.thumb');
+  if (thumb) thumb.classList.remove('dragover');
+}
+
+function onDrop(e) {
+  e.preventDefault();
+  const target = e.target.closest('.thumb');
+  if (!target || target === draggedEl) return;
+
+  target.classList.remove('dragover');
+
+  // reorder: insert dragged before or after target based on position
+  const thumbs = [...carousel.querySelectorAll('.thumb')];
+  const dragIdx = thumbs.indexOf(draggedEl);
+  const targetIdx = thumbs.indexOf(target);
+
+  if (dragIdx < targetIdx) {
+    target.after(draggedEl);
+  } else {
+    target.before(draggedEl);
+  }
+
+  saveCurrentView();
+}
+
+// --- Events ---
+
+tagInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const tag = tagInput.value.trim();
+    if (tag) loadTag(tag);
+  }
+});
+
+addUrlInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const url = addUrlInput.value.trim();
+    if (url) {
+      addImage(url);
+      addUrlInput.value = '';
+    }
+  }
+});
+
+// paste image from clipboard
+document.addEventListener('paste', async (e) => {
+  const items = e.clipboardData?.items;
+  if (!items) return;
+
+  for (const item of items) {
+    if (item.type.startsWith('image/')) {
+      const blob = item.getAsFile();
+      const reader = new FileReader();
+      reader.onload = () => addImage(reader.result);
+      reader.readAsDataURL(blob);
+      return;
+    }
+    if (item.type === 'text/plain') {
+      item.getAsString((text) => {
+        if (text.match(/^https?:\/\/.+\.(jpg|jpeg|png|gif|webp)/i)) {
+          addImage(text);
+        }
+      });
+      return;
+    }
+  }
+});
+
+// keyboard: left/right to scroll (future), esc to clear
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'Escape') {
+    tagInput.value = '';
+    tagInput.focus();
+  }
+});
+
+// --- Init ---
+
+initDB().then(() => {
+  log('db ready');
+  // load last tag or show available tags
+  getAllViews().then(views => {
+    if (views.length) {
+      log(`tags: ${views.map(v => v.path).join(', ')}`);
+    }
+  });
+});
+</script>
+
+</body>
+</html>
