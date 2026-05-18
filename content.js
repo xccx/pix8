@@ -60,6 +60,7 @@
       </div>
       <div class="pix8-menu"></div>
       <div class="pix8-carousel"></div>
+      <div class="pix8-lightbox"><img src="" alt=""></div>
     `;
 
     document.documentElement.appendChild(root);
@@ -102,6 +103,12 @@
       if (!menu.contains(e.target) && e.target !== hamburger) {
         menu.classList.remove('open');
       }
+    });
+
+    // lightbox close on click
+    const lightbox = root.querySelector('.pix8-lightbox');
+    lightbox.addEventListener('click', () => {
+      lightbox.classList.remove('open');
     });
 
     return root;
@@ -178,9 +185,19 @@
       thumb.addEventListener('dragend', onThumbDragEnd);
       thumb.addEventListener('dragover', onThumbDragOver);
       thumb.addEventListener('drop', onThumbDrop);
+      thumb.addEventListener('dblclick', () => showLightbox(item.src));
 
       carousel.appendChild(thumb);
     }
+  }
+
+  // --- Lightbox ---
+
+  function showLightbox(src) {
+    const lightbox = root.querySelector('.pix8-lightbox');
+    const img = lightbox.querySelector('img');
+    img.src = src;
+    lightbox.classList.add('open');
   }
 
   // --- Drag/Drop for reordering ---

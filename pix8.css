@@ -128,3 +128,23 @@ html.pix8-active body {
 #pix8-root.dragover {
   outline: 2px dashed #4a4 !important;
 }
+
+/* lightbox */
+#pix8-root .pix8-lightbox {
+  display: none !important;
+  position: fixed !important;
+  inset: 0 !important;
+  background: rgba(0,0,0,0.5) !important;
+  z-index: 2147483647 !important;
+  justify-content: center !important;
+  align-items: center !important;
+  cursor: pointer !important;
+}
+#pix8-root .pix8-lightbox.open {
+  display: flex !important;
+}
+#pix8-root .pix8-lightbox img {
+  max-width: 90vw !important;
+  max-height: 90vh !important;
+  object-fit: contain !important;
+}
