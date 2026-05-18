@@ -43,6 +43,14 @@ body { background: #111; color: #888; font: 14px monospace; }
   font: 12px monospace; padding: 2px 6px; width: 300px;
 }
 #add-url::placeholder { color: #444; }
+
+#trash {
+  margin-left: 20px; padding: 4px 12px;
+  background: #200; color: #633; border: 1px dashed #633;
+  font-size: 11px; display: none;
+}
+#trash.active { display: inline; }
+#trash.dragover { background: #400; color: #f66; border-color: #f66; }
 </style>
 </head>
 <body>
@@ -50,6 +58,7 @@ body { background: #111; color: #888; font: 14px monospace; }
 <div id="bar">
   <input id="tag-input" placeholder="tag" autofocus>
   <input id="add-url" placeholder="paste image url, enter to add">
+  <span id="trash">DROP TO DELETE</span>
 </div>
 
 <div id="carousel"></div>
@@ -138,6 +147,7 @@ const $ = id => document.getElementById(id);
 const carousel = $('carousel');
 const tagInput = $('tag-input');
 const addUrlInput = $('add-url');
+const trash = $('trash');
 const status = $('status');
 
 function log(msg) { status.textContent = msg; console.log(msg); }
@@ -158,12 +168,9 @@ function createThumb(item) {
   img.onerror = () => { img.style.display = 'none'; div.textContent = '?'; };
   div.appendChild(img);
 
-  // drag events
+  // drag events (up/down to promote/demote)
   div.addEventListener('dragstart', onDragStart);
   div.addEventListener('dragend', onDragEnd);
-  div.addEventListener('dragover', onDragOver);
-  div.addEventListener('dragleave', onDragLeave);
-  div.addEventListener('drop', onDrop);
 
   return div;
 }
@@ -218,55 +225,73 @@ async function addImage(src) {
 }
 
 // --- Drag & Drop ---
+// Original PIX8 UX: drag DOWN = demote (move later), drag UP = promote (move earlier)
+// Threshold: 0.5 * thumb height for one position shift
 
 let draggedEl = null;
+let dragStartY = 0;
+let dragStartIdx = 0;
+const THUMB_HEIGHT = 90;
 
 function onDragStart(e) {
   draggedEl = e.target.closest('.thumb');
   draggedEl.classList.add('dragging');
+  dragStartY = e.clientY;
+  const thumbs = [...carousel.querySelectorAll('.thumb')];
+  dragStartIdx = thumbs.indexOf(draggedEl);
   e.dataTransfer.effectAllowed = 'move';
   e.dataTransfer.setData('text/plain', draggedEl.dataset.id);
+  trash.classList.add('active');
 }
 
 function onDragEnd(e) {
-  if (draggedEl) draggedEl.classList.remove('dragging');
+  if (!draggedEl) return;
+
+  const deltaY = e.clientY - dragStartY;
+  const shift = Math.round(deltaY / (THUMB_HEIGHT * 0.5));
+
+  if (shift !== 0) {
+    const thumbs = [...carousel.querySelectorAll('.thumb')];
+    const currentIdx = thumbs.indexOf(draggedEl);
+    let newIdx = currentIdx + shift;
+    newIdx = Math.max(0, Math.min(thumbs.length - 1, newIdx));
+
+    if (newIdx !== currentIdx) {
+      // remove and reinsert at new position
+      draggedEl.remove();
+      const remaining = [...carousel.querySelectorAll('.thumb')];
+      if (newIdx >= remaining.length) {
+        carousel.appendChild(draggedEl);
+      } else {
+        remaining[newIdx].before(draggedEl);
+      }
+      saveCurrentView();
+    }
+  }
+
+  draggedEl.classList.remove('dragging');
   draggedEl = null;
-  document.querySelectorAll('.thumb.dragover').forEach(t => t.classList.remove('dragover'));
+  trash.classList.remove('active', 'dragover');
 }
 
-function onDragOver(e) {
+// trash drop zone
+trash.addEventListener('dragover', (e) => {
   e.preventDefault();
-  const thumb = e.target.closest('.thumb');
-  if (thumb && thumb !== draggedEl) {
-    thumb.classList.add('dragover');
-  }
-}
-
-function onDragLeave(e) {
-  const thumb = e.target.closest('.thumb');
-  if (thumb) thumb.classList.remove('dragover');
-}
-
-function onDrop(e) {
+  trash.classList.add('dragover');
+});
+trash.addEventListener('dragleave', () => {
+  trash.classList.remove('dragover');
+});
+trash.addEventListener('drop', (e) => {
   e.preventDefault();
-  const target = e.target.closest('.thumb');
-  if (!target || target === draggedEl) return;
-
-  target.classList.remove('dragover');
-
-  // reorder: insert dragged before or after target based on position
-  const thumbs = [...carousel.querySelectorAll('.thumb')];
-  const dragIdx = thumbs.indexOf(draggedEl);
-  const targetIdx = thumbs.indexOf(target);
-
-  if (dragIdx < targetIdx) {
-    target.after(draggedEl);
-  } else {
-    target.before(draggedEl);
+  if (draggedEl) {
+    draggedEl.remove();
+    saveCurrentView();
+    log('deleted');
   }
-
-  saveCurrentView();
-}
+  draggedEl = null;
+  trash.classList.remove('active', 'dragover');
+});
 
 // --- Events ---
 
