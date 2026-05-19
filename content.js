@@ -220,6 +220,7 @@
       thumb.addEventListener('dragover', onThumbDragOver);
       thumb.addEventListener('drop', onThumbDrop);
       thumb.addEventListener('dblclick', () => showLightbox(item.src));
+      thumb.addEventListener('pointerdown', onPointerDown);
 
       carousel.appendChild(thumb);
     }
@@ -295,6 +296,81 @@
       target.before(draggedThumb);
       await saveCurrentOrder();
     }
+  }
+
+  // --- Flick (pointer-based logarithmic jumps) ---
+
+  let flickEl = null;
+  let flickStartY = 0;
+  let flickMode = false;
+  let flickTimer = null;
+
+  function onPointerDown(e) {
+    const thumb = e.target.closest('.pix8-thumb');
+    if (!thumb) return;
+
+    flickEl = thumb;
+    flickStartY = e.clientY;
+    flickMode = false;
+
+    // enter flick mode after 150ms hold
+    flickTimer = setTimeout(() => {
+      if (flickEl) {
+        flickMode = true;
+        flickEl.classList.add('dragging');
+      }
+    }, 150);
+
+    document.addEventListener('pointermove', onPointerMove);
+    document.addEventListener('pointerup', onPointerUp);
+  }
+
+  function onPointerMove(e) {
+    if (!flickEl || !flickMode) return;
+    const dy = e.clientY - flickStartY;
+    flickEl.style.transform = `translateY(${dy}px)`;
+  }
+
+  async function onPointerUp(e) {
+    document.removeEventListener('pointermove', onPointerMove);
+    document.removeEventListener('pointerup', onPointerUp);
+    clearTimeout(flickTimer);
+
+    if (!flickEl) return;
+
+    if (flickMode && CFG.FLICK) {
+      const dy = e.clientY - flickStartY;
+      const carousel = root.querySelector('.pix8-carousel');
+      const thumbs = [...carousel.querySelectorAll('.pix8-thumb')];
+      const currentIdx = thumbs.indexOf(flickEl);
+      let newIdx = currentIdx;
+
+      if (dy < -20) {
+        // flick UP = promote: halve position
+        newIdx = Math.floor(currentIdx / 2);
+      } else if (dy > 20) {
+        // flick DOWN = demote: double position
+        newIdx = currentIdx === 0 ? 1 : Math.min(currentIdx * 2, thumbs.length - 1);
+      }
+
+      if (newIdx !== currentIdx) {
+        flickEl.remove();
+        const remaining = [...carousel.querySelectorAll('.pix8-thumb')];
+        if (newIdx >= remaining.length) {
+          carousel.appendChild(flickEl);
+        } else {
+          remaining[newIdx].before(flickEl);
+        }
+        await saveCurrentOrder();
+      }
+    }
+
+    if (flickEl) {
+      flickEl.style.transform = '';
+      flickEl.classList.remove('dragging');
+    }
+    flickEl = null;
+    flickMode = false;
   }
 
   async function saveCurrentOrder() {
