@@ -1,36 +1,72 @@
 # PIX8
 
-Find pix fast.
+Find pix fast. Own pix in own memory.
 
-## v1 standalone (this file)
+## What
 
-`index.html` — single-file prototype, no build, no server.
+Chrome extension. Tag and sort images on any webpage. Your data stays local.
 
-**Works:**
-- Tag input → enter → creates/loads view from indexeddb
-- Paste image URL → adds to current view
-- Paste image from clipboard → adds as data URL
-- Drag thumb → drop on another → reorders
-- All state persists to indexeddb
+## Install
 
-**Test it:**
-```bash
-open index.html
-# or
-python3 -m http.server 8080  # if you need cors for image loading
+```
+chrome://extensions → Developer mode ON → Load unpacked → select this folder
 ```
 
-**Flow:**
-1. Type a tag, hit enter (creates view if new)
-2. Paste image URLs or images to add
-3. Drag to reorder (best up, ok down)
-4. Tag auto-saves on reorder
+## Use
 
-**Data model:**
-- `items`: {id, src} — the images
-- `views`: {path, items:[id,...]} — tags are views, order = sort
+| action | how |
+|--------|-----|
+| toggle | `Cmd+Shift+E` or click green 8 badge |
+| add tag | type tag, enter |
+| add image | right-click image → "Add to PIX8" |
+| add image | drag image into carousel |
+| reorder | drag thumb onto another thumb |
+| flick | hold thumb 150ms, drag up (promote) or down (demote) |
+| view full | double-click thumb |
+| config | click gear |
 
-**Next:**
-- MV3 extension wrapper
-- Inject into any page
-- Cross-page tag reuse
+## Config (gear)
+
+| toggle | effect |
+|--------|--------|
+| WRAP | on = grid, off = single row + arrow scroll |
+| FLICK | logarithmic reorder (up = halve position, down = double) |
+| SQUARE | uniform 90px thumbnails with crop |
+
+## Files
+
+| file | purpose |
+|------|---------|
+| `manifest.json` | MV3 extension config |
+| `background.js` | service worker, badge, context menu |
+| `content.js` | injects PIX8 into pages |
+| `pix8.css` | isolated styles |
+| `index.html` | standalone mode (no extension needed) |
+
+## Data
+
+Stored in `chrome.storage.local`. Never leaves your machine.
+
+```
+pix8_items   — { id: { id, src } }
+pix8_views   — { tag: [id, id, ...] }
+pix8_history — [tag, tag, ...] (LIFO)
+pix8_cfg     — { WRAP, FLICK, SQUARE }
+```
+
+## Todo
+
+- [ ] touch horizontal scroll
+- [ ] url list export
+- [ ] sort text lists
+- [ ] ggif (audio + gif)
+- [ ] streams (who sees who)
+- [ ] video support
+
+## Branches
+
+| branch | what |
+|--------|------|
+| `main` | standalone only |
+| `extension-inject` | content script injection (ships) |
+| `extension-sidepanel` | sidebar approach (parked) |
