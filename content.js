@@ -230,8 +230,7 @@
 
   function applyConfig() {
     const carousel = root.querySelector('.pix8-carousel');
-    carousel.style.flexWrap = CFG.WRAP ? 'wrap' : 'nowrap';
-    carousel.style.overflowX = CFG.WRAP ? 'visible' : 'auto';
+    carousel.classList.toggle('nowrap', !CFG.WRAP);
 
     // SQUARE mode
     const thumbs = root.querySelectorAll('.pix8-thumb');

@@ -77,6 +77,11 @@ html.pix8-active body {
   max-height: 200px !important;
   overflow-y: auto !important;
 }
+#pix8-root .pix8-carousel.nowrap {
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+}
 
 #pix8-root .pix8-thumb {
   width: 90px !important;
