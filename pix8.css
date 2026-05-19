@@ -82,6 +82,9 @@ html.pix8-active body {
   overflow-x: auto !important;
   overflow-y: hidden !important;
 }
+#pix8-root .pix8-carousel.nowrap .pix8-thumb {
+  flex-shrink: 0 !important;
+}
 
 #pix8-root .pix8-thumb {
   width: 90px !important;

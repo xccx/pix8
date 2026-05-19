@@ -144,14 +144,14 @@
 
     // arrow keys scroll in WRAP OFF
     document.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       if (!isOpen || CFG.WRAP) return;
       if (e.target.tagName === 'INPUT') return;
+      e.preventDefault();
       const carousel = root.querySelector('.pix8-carousel');
-      if (e.key === 'ArrowLeft') {
-        carousel.scrollLeft -= 100;
-      } else if (e.key === 'ArrowRight') {
-        carousel.scrollLeft += 100;
-      }
+      const scrollAmt = 100;
+      carousel.scrollLeft += e.key === 'ArrowRight' ? scrollAmt : -scrollAmt;
+      console.log('PIX8: arrow scroll', e.key, carousel.scrollLeft);
     });
 
     // load saved config
