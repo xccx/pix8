@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>PIX8</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #111; color: #888; font: 14px monospace; }
+
+#bar {
+  position: fixed; top: 0; left: 0; right: 0;
+  background: #000; display: flex; align-items: center;
+}
+
+#hamburger {
+  font-size: 20px; padding: 4px 8px;
+  cursor: pointer; color: #666;
+}
+#hamburger:hover { color: #aaa; }
+
+#tag-input {
+  flex: 1;
+  background: #000; color: #fff; border: none;
+  font: 14px monospace; padding: 6px 8px;
+}
+#tag-input:focus { outline: none; }
+
+#gear {
+  font-size: 24px; padding: 0 6px;
+  cursor: pointer; color: #555;
+}
+#gear:hover { color: #888; }
+
+#menu {
+  display: none; position: fixed;
+  top: 32px; left: 0;
+  background: #111; border: 1px solid #333;
+  min-width: 120px; z-index: 100;
+}
+#menu.open { display: block; }
+.menu-item {
+  padding: 6px 10px; cursor: pointer; color: #888;
+}
+.menu-item:hover { background: #222; color: #fff; }
+
+#carousel {
+  margin-top: 32px; padding: 6px;
+  display: flex; flex-wrap: wrap; gap: 6px;
+  min-height: 100px;
+}
+#carousel.drop-target {
+  outline: 2px dashed #4a4;
+}
+
+.thumb {
+  width: 80px; height: 80px;
+  background: #222; border: 2px solid #333;
+  cursor: grab; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb.dragging { opacity: 0.5; }
+
+#lightbox {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.8);
+  justify-content: center; align-items: center;
+  cursor: pointer; z-index: 200;
+}
+#lightbox.open { display: flex; }
+#lightbox img { max-width: 95%; max-height: 95%; object-fit: contain; }
+
+#status { position: fixed; bottom: 6px; left: 6px; color: #444; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<div id="bar">
+  <span id="hamburger">☰</span>
+  <input id="tag-input" placeholder="tag" autofocus>
+  <span id="gear">⚙</span>
+</div>
+
+<div id="menu"></div>
+<div id="carousel"></div>
+<div id="lightbox"><img src="" alt=""></div>
+<div id="status">ready</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const carousel = $('carousel');
+const tagInput = $('tag-input');
+const menu = $('menu');
+const hamburger = $('hamburger');
+const lightbox = $('lightbox');
+const lightboxImg = lightbox.querySelector('img');
+const status = $('status');
+
+let currentTag = null;
+let currentView = null;
+
+function log(msg) { status.textContent = msg; }
+
+// --- Storage ---
+
+async function loadData() {
+  return new Promise(resolve => {
+    chrome.storage.local.get(['pix8_items', 'pix8_views', 'pix8_history', 'pix8_lastTag', 'pix8_pending'], resolve);
+  });
+}
+
+async function saveItems(items) {
+  return chrome.storage.local.set({ pix8_items: items });
+}
+
+async function saveViews(views) {
+  return chrome.storage.local.set({ pix8_views: views });
+}
+
+// --- Tags ---
+
+async function loadTag(tag) {
+  const data = await loadData();
+  const views = data.pix8_views || {};
+  const items = data.pix8_items || {};
+  let history = data.pix8_history || [];
+
+  currentTag = tag;
+  tagInput.value = tag;
+
+  // update history
+  history = history.filter(t => t !== tag);
+  history.unshift(tag);
+  history = history.slice(0, 50);
+  chrome.storage.local.set({ pix8_history: history, pix8_lastTag: tag });
+
+  if (!views[tag]) {
+    views[tag] = [];
+    await saveViews(views);
+  }
+  currentView = views[tag];
+
+  renderThumbs(items);
+  log(`${tag} (${currentView.length})`);
+}
+
+function renderThumbs(items) {
+  carousel.innerHTML = '';
+  for (const id of currentView) {
+    const item = items[id];
+    if (!item) continue;
+
+    const thumb = document.createElement('div');
+    thumb.className = 'thumb';
+    thumb.dataset.id = id;
+    thumb.innerHTML = `<img src="${item.src}" draggable="false">`;
+    thumb.draggable = true;
+
+    thumb.addEventListener('dragstart', onDragStart);
+    thumb.addEventListener('dragend', onDragEnd);
+    thumb.addEventListener('dragover', e => e.preventDefault());
+    thumb.addEventListener('drop', onDrop);
+    thumb.addEventListener('dblclick', () => showLightbox(item.src));
+
+    carousel.appendChild(thumb);
+  }
+}
+
+// --- Drag reorder ---
+
+let draggedThumb = null;
+
+function onDragStart(e) {
+  draggedThumb = e.target.closest('.thumb');
+  draggedThumb.classList.add('dragging');
+}
+
+function onDragEnd() {
+  if (draggedThumb) {
+    draggedThumb.classList.remove('dragging');
+    draggedThumb = null;
+  }
+}
+
+async function onDrop(e) {
+  e.preventDefault();
+  const target = e.target.closest('.thumb');
+  if (target && draggedThumb && target !== draggedThumb) {
+    target.before(draggedThumb);
+    await saveOrder();
+  }
+}
+
+async function saveOrder() {
+  const thumbs = carousel.querySelectorAll('.thumb');
+  currentView = [...thumbs].map(t => t.dataset.id);
+  const data = await loadData();
+  const views = data.pix8_views || {};
+  views[currentTag] = currentView;
+  await saveViews(views);
+  log(`saved (${currentView.length})`);
+}
+
+// --- Add image ---
+
+async function addImage(src) {
+  if (!currentTag) {
+    log('no tag');
+    return;
+  }
+
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const data = await loadData();
+  const items = data.pix8_items || {};
+  const views = data.pix8_views || {};
+
+  items[id] = { id, src };
+  currentView.push(id);
+  views[currentTag] = currentView;
+
+  await saveItems(items);
+  await saveViews(views);
+  renderThumbs(items);
+  log(`added (${currentView.length})`);
+}
+
+// --- Lightbox ---
+
+function showLightbox(src) {
+  lightboxImg.src = src;
+  lightbox.classList.add('open');
+}
+
+lightbox.addEventListener('click', () => {
+  lightbox.classList.remove('open');
+});
+
+// --- Menu ---
+
+hamburger.addEventListener('click', async () => {
+  const data = await loadData();
+  const views = data.pix8_views || {};
+  const history = data.pix8_history || [];
+  const tags = Object.keys(views);
+
+  if (!tags.length) {
+    menu.innerHTML = '<div class="menu-item" style="color:#555">no tags</div>';
+  } else {
+    const sorted = [...tags].sort((a, b) => {
+      const ai = history.indexOf(a);
+      const bi = history.indexOf(b);
+      if (ai === -1 && bi === -1) return 0;
+      if (ai === -1) return 1;
+      if (bi === -1) return -1;
+      return ai - bi;
+    });
+    menu.innerHTML = sorted.map(t =>
+      `<div class="menu-item" data-tag="${t}">${t}</div>`
+    ).join('');
+  }
+  menu.classList.toggle('open');
+});
+
+menu.addEventListener('click', (e) => {
+  const item = e.target.closest('.menu-item');
+  if (item?.dataset.tag) {
+    loadTag(item.dataset.tag);
+    menu.classList.remove('open');
+  }
+});
+
+document.addEventListener('click', (e) => {
+  if (!menu.contains(e.target) && e.target !== hamburger) {
+    menu.classList.remove('open');
+  }
+});
+
+// --- Tag input ---
+
+tagInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const tag = tagInput.value.trim();
+    if (tag) loadTag(tag);
+  }
+});
+
+// --- Drop from page ---
+
+carousel.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  carousel.classList.add('drop-target');
+});
+
+carousel.addEventListener('dragleave', () => {
+  carousel.classList.remove('drop-target');
+});
+
+carousel.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  carousel.classList.remove('drop-target');
+
+  const url = e.dataTransfer.getData('text/uri-list') ||
+              e.dataTransfer.getData('text/plain');
+  if (url && url.match(/\.(jpg|jpeg|png|gif|webp|svg)/i)) {
+    await addImage(url);
+  }
+
+  for (const file of e.dataTransfer.files) {
+    if (file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = () => addImage(reader.result);
+      reader.readAsDataURL(file);
+    }
+  }
+});
+
+// --- Init ---
+
+async function init() {
+  const data = await loadData();
+
+  // check for pending image from context menu
+  if (data.pix8_pending) {
+    chrome.storage.local.remove('pix8_pending');
+    if (data.pix8_lastTag) {
+      await loadTag(data.pix8_lastTag);
+      await addImage(data.pix8_pending);
+    } else {
+      log('add tag first');
+    }
+    return;
+  }
+
+  // load last tag
+  if (data.pix8_lastTag) {
+    loadTag(data.pix8_lastTag);
+  } else {
+    log('type tag, enter');
+  }
+}
+
+init();
+</script>
+</body>
+</html>
