@@ -142,6 +142,18 @@
       lightbox.classList.remove('open');
     });
 
+    // arrow keys scroll in WRAP OFF
+    document.addEventListener('keydown', (e) => {
+      if (!isOpen || CFG.WRAP) return;
+      if (e.target.tagName === 'INPUT') return;
+      const carousel = root.querySelector('.pix8-carousel');
+      if (e.key === 'ArrowLeft') {
+        carousel.scrollLeft -= 100;
+      } else if (e.key === 'ArrowRight') {
+        carousel.scrollLeft += 100;
+      }
+    });
+
     // load saved config
     loadConfig();
 
